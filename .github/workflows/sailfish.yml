@@ -1,0 +1,67 @@
+# Checks of the sailfish branches of this fork (gift on Sailfish OS, see
+# github.com/worldiety/gift, sailfish/EBITEN.md): the sailfish tag builds,
+# and without the tag the fork builds, tests and compiles the same files as
+# its Ebitengine base.
+name: Sailfish
+
+on:
+  push:
+    branches: ['sailfish/**']
+    tags: ['v*-sailfish.*']
+  pull_request:
+    branches: ['sailfish/**']
+  workflow_dispatch:
+
+env:
+  BASE: v2.10.5
+
+jobs:
+  build:
+    name: Builds without the tag, the sailfish tag, file lists
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+      - name: gofmt
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then echo "$files"; exit 1; fi
+      - name: Builds without the tag
+        run: |
+          for t in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
+            echo "== $t"
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build ./...
+          done
+      - name: The sailfish tag (linux/arm64)
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags sailfish ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go vet -tags sailfish . ./internal/ui ./internal/graphicsdriver/opengl ./exp/textinput ./mobile/...
+      - name: File lists against the base
+        run: .github/sailfish/filelists.sh "$BASE"
+
+  test:
+    name: Tests without the tag on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      DISPLAY: ':99.0'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+      - name: Dependencies and Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install libasound2-dev libgl1-mesa-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxxf86vm-dev xvfb
+          Xvfb :99 -screen 0 1024x768x24 > /dev/null 2>&1 &
+      - name: go test
+        run: go test -shuffle=on -p=1 ./...
