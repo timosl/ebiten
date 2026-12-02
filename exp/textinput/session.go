@@ -11,6 +11,8 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): the host-driven text input driver, shared with sailfish.
 
 package textinput
 
@@ -198,6 +200,13 @@ func (s *session) Update() error {
 				case replStart == noReplacement || replEnd == noReplacement:
 					replStart = preLen
 					replEnd = preLen
+				default:
+					// A range diffed against a buffer the platform held for
+					// another target can lie outside this session's text;
+					// Commit.SurroundingText must never slice out of range.
+					total := preLen + len(s.textAfterCaret)
+					replStart = min(max(replStart, 0), total)
+					replEnd = min(max(replEnd, replStart), total)
 				}
 				s.commitKind = st.CommitKind
 				s.commit = Commit{

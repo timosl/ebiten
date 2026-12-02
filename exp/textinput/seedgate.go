@@ -11,6 +11,8 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): the host-driven text input driver, shared with sailfish.
 
 package textinput
 
@@ -25,12 +27,24 @@ type seedGate struct {
 	abandoned     int
 	pendingValue  string
 	baselineReset bool
+
+	// pendingCaretInBytes is the caret the pending seed puts in the buffer,
+	// in bytes of pendingValue.
+	pendingCaretInBytes int
 }
 
-// start records value as the next seed and returns its generation.
+// start records value as the next seed, with the caret at its end, and
+// returns its generation.
 func (g *seedGate) start(value string) int {
+	return g.startWithCaret(value, len(value))
+}
+
+// startWithCaret records value as the next seed, with the caret at
+// caretInBytes, and returns its generation.
+func (g *seedGate) startWithCaret(value string, caretInBytes int) int {
 	g.generation++
 	g.pendingValue = value
+	g.pendingCaretInBytes = min(max(caretInBytes, 0), len(value))
 	g.baselineReset = false
 	return g.generation
 }

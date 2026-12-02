@@ -11,6 +11,8 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): the host-driven text input driver, shared with sailfish.
 
 // Package textinput provides a text-inputting controller.
 // This package is experimental and the API might be changed in the future.
@@ -470,6 +472,15 @@ func (s *textInputEvents) start() (ch chan textInputState, endFunc func()) {
 	s.endedByUser = false
 	s.flushStateQueue()
 	return s.ch, s.end
+}
+
+// sessionHasCommit reports whether the session the events were last started
+// for has been handed a commit: a queued one was flushed into its channel, or
+// one sent while it was open ended it.
+func (s *textInputEvents) sessionHasCommit() bool {
+	s.m.Lock()
+	defer s.m.Unlock()
+	return s.ch == nil || s.sessionCommitted
 }
 
 // isOpen reports whether text inputting is in progress, including by the

@@ -11,8 +11,10 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): the host-driven text input driver, shared with sailfish.
 
-//go:build (freebsd || (linux && !android) || netbsd) && !nintendosdk && !playstation5
+//go:build (freebsd || (linux && !android && !sailfish) || netbsd) && !nintendosdk && !playstation5
 
 package textinput
 
