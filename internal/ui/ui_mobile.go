@@ -11,8 +11,10 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): a hook before rendering, for the sailfish host.
 
-//go:build android || ios
+//go:build android || ios || (linux && sailfish)
 
 package ui
 
@@ -38,6 +40,11 @@ var (
 
 	// renderEndCh receives when updating finishes.
 	renderEndCh = make(chan struct{})
+
+	// beforeRender, if set, is called by Update on the rendering thread before
+	// a frame is rendered. A platform whose host owns the graphics context sets
+	// it to take over the state the host left behind.
+	beforeRender func(u *UserInterface) error
 )
 
 func (u *UserInterface) init() error {
@@ -67,6 +74,12 @@ func (u *UserInterface) Update() error {
 
 	if err := gamepad.Update(0, nil); err != nil {
 		return err
+	}
+
+	if beforeRender != nil {
+		if err := beforeRender(u); err != nil {
+			return err
+		}
 	}
 
 	ctx, cancel := stdcontext.WithCancel(stdcontext.Background())
