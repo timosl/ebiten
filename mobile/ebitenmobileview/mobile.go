@@ -11,19 +11,16 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): the view a sailfish host drives.
 
-//go:build android || ios
+//go:build android || ios || (linux && sailfish)
 
 // Package ebitenmobileview offers functions for OpenGL/Metal view of mobiles.
 //
 // The functions are not intended for public usages.
 // There is no guarantee of backward compatibility.
 package ebitenmobileview
-
-// #cgo ios LDFLAGS: -framework UIKit -framework GLKit -framework QuartzCore -framework OpenGLES
-//
-// #include <stdint.h>
-import "C"
 
 import (
 	"errors"
@@ -108,7 +105,10 @@ func Update() error {
 		// On Java and Objective-C, an error is treated just an error or an exception, even if it is ebiten.Termination.
 		// There is no way to distinguish it from other errors.
 		// Just terminate the application if the error is ebiten.Termination (#3288).
-		if errors.Is(err, ebiten.Termination) {
+		// A native host that drives the view itself (linux && sailfish) gets the
+		// error and ends its own event loop instead: exiting here would leave
+		// the process from the host's render thread, in the middle of a frame.
+		if errors.Is(err, ebiten.Termination) && exitOnTermination {
 			os.Exit(0)
 			return nil
 		}
