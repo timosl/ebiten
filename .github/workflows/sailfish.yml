@@ -42,6 +42,10 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go vet -tags sailfish . ./internal/ui ./internal/graphicsdriver/opengl ./exp/textinput ./mobile/...
       - name: File lists against the base
         run: .github/sailfish/filelists.sh "$BASE"
+      - name: Tests of the sailfish tag without OpenGL (linux/amd64)
+        # internal/ui: frames inline on the host's thread, the frame thread
+        # of reads of pixels, the first frame, the transparent screen.
+        run: CGO_ENABLED=0 go test -tags sailfish -shuffle=on ./internal/ui ./exp/textinput
 
   test:
     name: Tests without the tag on ${{ matrix.os }}
