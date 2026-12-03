@@ -49,6 +49,11 @@ func init() {
 		u.ScheduleFrame()
 		return true
 	}
+	// The host draws the frame's framebuffer as a texture in its scene, over
+	// the wallpaper (Qt Quick on Sailfish OS, premultiplied alpha): a
+	// transparent screen lets the wallpaper show where the game paints
+	// nothing.
+	screenTransparentAvailable = true
 }
 
 // inlineFrameThread is the thread id of the frame in progress, 0 between

@@ -12,7 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-// Modified for gift/sailfish (github.com/worldiety/gift): a hook before rendering, for the sailfish host.
+// Modified for gift/sailfish (github.com/worldiety/gift): a hook before rendering, for the sailfish host;
+// frames inline on the host's render thread; a transparent screen where the platform has one.
 
 //go:build android || ios || (linux && sailfish)
 
@@ -60,6 +61,14 @@ var (
 	// enterInlineFrame and leaveInlineFrame, if set, bracket a frame under
 	// inlineFrames on the thread it runs on; see offFrameThread.
 	enterInlineFrame, leaveInlineFrame func()
+
+	// screenTransparentAvailable, if set by a platform, makes
+	// IsScreenTransparentAvailable report true: the host composites the
+	// screen's framebuffer over what lies behind it, so that the screen of a
+	// game run with RunOptions.ScreenTransparent is cleared to transparent
+	// (premultiplied 0) before each frame instead of filled with opaque black;
+	// see context.drawGame.
+	screenTransparentAvailable bool
 )
 
 func (u *UserInterface) init() error {
@@ -520,5 +529,5 @@ func (u *UserInterface) updateIconIfNeeded() error {
 }
 
 func IsScreenTransparentAvailable() bool {
-	return false
+	return screenTransparentAvailable
 }
