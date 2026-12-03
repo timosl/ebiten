@@ -56,6 +56,10 @@ var (
 	// for a busy core, that is the difference between a frame at the lowest
 	// and at a high clock.
 	inlineFrames bool
+
+	// enterInlineFrame and leaveInlineFrame, if set, bracket a frame under
+	// inlineFrames on the thread it runs on; see offFrameThread.
+	enterInlineFrame, leaveInlineFrame func()
 )
 
 func (u *UserInterface) init() error {
@@ -133,10 +137,9 @@ type userInterfaceImpl struct {
 	foreground atomic.Bool
 	errCh      chan error
 
-	// inlineGame and inlineOptions are the game and options of
-	// RunWithoutMainLoop under inlineFrames, until the first frame starts
-	// them; inlineErr is the error the inline game ended with.
-	inlineGame    Game
+	// inlineOptions are the options of RunWithoutMainLoop under
+	// inlineFrames, for the graphics driver the first frame creates;
+	// inlineErr is the error the inline game ended with.
 	inlineOptions *RunOptions
 	inlineErr     error
 
@@ -171,9 +174,13 @@ func (u *UserInterface) Run(game Game, options *RunOptions) error {
 func (u *UserInterface) RunWithoutMainLoop(game Game, options *RunOptions) {
 	vmguest.MarkGuest(false)
 	if inlineFrames {
-		// The first Update starts the game, on the rendering thread; see
+		// The game runs from now on, as under runMobile, so that a read of
+		// pixels before the first frame waits for it; the first Update
+		// creates the graphics driver, on the rendering thread. See
 		// updateInline.
-		u.inlineGame, u.inlineOptions = game, options
+		u.inlineOptions = options
+		u.context = newContext(game, options.ScreenTransparent)
+		u.setRunning(true)
 		return
 	}
 	go func() {
@@ -237,11 +244,11 @@ func (u *UserInterface) updateInline() (err error) {
 		}
 	}()
 
-	if game := u.inlineGame; game != nil {
+	if u.context == nil {
+		return nil // RunWithoutMainLoop has not been called yet
+	}
+	if u.graphicsDriver == nil {
 		options := u.inlineOptions
-		u.inlineGame, u.inlineOptions = nil, nil
-		u.setRunning(true)
-		u.context = newContext(game, options.ScreenTransparent)
 		g, lib, err := newGraphicsDriver(&graphicsDriverCreatorImpl{
 			colorSpace: options.ColorSpace,
 		}, options.GraphicsLibrary)
@@ -252,8 +259,9 @@ func (u *UserInterface) updateInline() (err error) {
 		u.setGraphicsLibrary(lib)
 		close(u.graphicsLibraryInitCh)
 	}
-	if u.context == nil {
-		return nil // RunWithoutMainLoop has not been called yet
+	if enterInlineFrame != nil {
+		enterInlineFrame()
+		defer leaveInlineFrame()
 	}
 
 	w, h := u.outsideSize()

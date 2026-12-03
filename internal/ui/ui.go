@@ -161,18 +161,29 @@ func newUserInterface() (*UserInterface, error) {
 	return u, nil
 }
 
+// offFrameThread, if set by a platform, reports whether the calling goroutine
+// is off the thread frames run on, in which case a read is not tried at once
+// but done in the next frame; it may ask for that frame. It is set where
+// frames run inline on a host's thread (inlineFrames), whose graphics context
+// is current only there.
+var offFrameThread func(u *UserInterface) bool
+
 func (u *UserInterface) readPixels(img *Image, pixels []byte, region image.Rectangle) error {
 	if !u.running.Load() {
 		panic("ui: ReadPixels cannot be called before the game starts")
 	}
 
-	ok, err := img.readPixels(pixels, region)
-	if err != nil {
-		return err
+	ok := false
+	if offFrameThread == nil || !offFrameThread(u) {
+		var err error
+		ok, err = img.readPixels(pixels, region)
+		if err != nil {
+			return err
+		}
 	}
 
-	// ReadPixels failed since this was called in between two frames.
-	// Try this again at the next frame.
+	// ReadPixels failed since this was called in between two frames, or off
+	// the frame thread. Try this again at the next frame.
 	if !ok {
 		// If this function is called from the same sequence as a game's Update and Draw,
 		// this causes a dead lock.

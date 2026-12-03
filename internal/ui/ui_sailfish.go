@@ -24,6 +24,8 @@ package ui
 
 import (
 	"errors"
+	"sync/atomic"
+	"syscall"
 
 	"github.com/hajimehoshi/ebiten/v2/internal/color"
 	"github.com/hajimehoshi/ebiten/v2/internal/graphicsdriver"
@@ -35,7 +37,23 @@ func init() {
 	// The host's render thread calls Update, holding its context, for every
 	// frame it renders: the frame runs on it; see inlineFrames.
 	inlineFrames = true
+	// Only that thread has the context current. A goroutine that reads
+	// pixels elsewhere, during a frame or between frames, has the read done
+	// in the next frame, which it asks the host for.
+	enterInlineFrame = func() { inlineFrameThread.Store(int64(syscall.Gettid())) }
+	leaveInlineFrame = func() { inlineFrameThread.Store(0) }
+	offFrameThread = func(u *UserInterface) bool {
+		if t := inlineFrameThread.Load(); t != 0 && t == int64(syscall.Gettid()) {
+			return false
+		}
+		u.ScheduleFrame()
+		return true
+	}
 }
+
+// inlineFrameThread is the thread id of the frame in progress, 0 between
+// frames.
+var inlineFrameThread atomic.Int64
 
 type graphicsDriverCreatorImpl struct {
 	colorSpace color.ColorSpace
