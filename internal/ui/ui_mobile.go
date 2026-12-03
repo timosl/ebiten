@@ -45,6 +45,17 @@ var (
 	// a frame is rendered. A platform whose host owns the graphics context sets
 	// it to take over the state the host left behind.
 	beforeRender func(u *UserInterface) error
+
+	// inlineFrames, if set by a platform, makes Update run the whole frame,
+	// the game's Update and Draw included, on the thread that calls it, with
+	// no game goroutine and no render thread loop: every graphics command is
+	// executed where it is issued. A host whose render thread calls Update
+	// then keeps one thread busy for the whole frame instead of handing the
+	// frame back and forth between two threads, each idle while the other
+	// works. On a phone whose frequency governor raises a core's clock only
+	// for a busy core, that is the difference between a frame at the lowest
+	// and at a high clock.
+	inlineFrames bool
 )
 
 func (u *UserInterface) init() error {
@@ -80,6 +91,10 @@ func (u *UserInterface) Update() error {
 		if err := beforeRender(u); err != nil {
 			return err
 		}
+	}
+
+	if inlineFrames {
+		return u.updateInline()
 	}
 
 	ctx, cancel := stdcontext.WithCancel(stdcontext.Background())
@@ -118,6 +133,13 @@ type userInterfaceImpl struct {
 	foreground atomic.Bool
 	errCh      chan error
 
+	// inlineGame and inlineOptions are the game and options of
+	// RunWithoutMainLoop under inlineFrames, until the first frame starts
+	// them; inlineErr is the error the inline game ended with.
+	inlineGame    Game
+	inlineOptions *RunOptions
+	inlineErr     error
+
 	context *context
 
 	inputState InputState
@@ -148,6 +170,12 @@ func (u *UserInterface) Run(game Game, options *RunOptions) error {
 
 func (u *UserInterface) RunWithoutMainLoop(game Game, options *RunOptions) {
 	vmguest.MarkGuest(false)
+	if inlineFrames {
+		// The first Update starts the game, on the rendering thread; see
+		// updateInline.
+		u.inlineGame, u.inlineOptions = game, options
+		return
+	}
 	go func() {
 		if err := u.runMobile(game, options); err != nil {
 			u.errCh <- err
@@ -188,6 +216,50 @@ func (u *UserInterface) runMobile(game Game, options *RunOptions) (err error) {
 			return err
 		}
 	}
+}
+
+// updateInline is a frame under inlineFrames, on the thread that calls
+// Update: the first one does what runMobile does before its loop, every one
+// what update does, and a panic becomes the error, as runMobile makes it.
+// The graphics commands run where they are issued: the render thread is the
+// no-op thread of graphicscommand, which runMobile would have replaced.
+func (u *UserInterface) updateInline() (err error) {
+	if u.inlineErr != nil {
+		return u.inlineErr
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%v\n%s", r, string(debug.Stack()))
+		}
+		if err != nil {
+			u.inlineErr = err
+			u.setRunning(false)
+		}
+	}()
+
+	if game := u.inlineGame; game != nil {
+		options := u.inlineOptions
+		u.inlineGame, u.inlineOptions = nil, nil
+		u.setRunning(true)
+		u.context = newContext(game, options.ScreenTransparent)
+		g, lib, err := newGraphicsDriver(&graphicsDriverCreatorImpl{
+			colorSpace: options.ColorSpace,
+		}, options.GraphicsLibrary)
+		if err != nil {
+			return err
+		}
+		u.graphicsDriver = g
+		u.setGraphicsLibrary(lib)
+		close(u.graphicsLibraryInitCh)
+	}
+	if u.context == nil {
+		return nil // RunWithoutMainLoop has not been called yet
+	}
+
+	w, h := u.outsideSize()
+	s := theMonitor.DeviceScaleFactor()
+	sw, sh := u.screenSize(w, h, s)
+	return u.context.updateFrame(u.graphicsDriver, w, h, sw, sh, s, u, true)
 }
 
 // outsideSize must be called on the same goroutine as update().

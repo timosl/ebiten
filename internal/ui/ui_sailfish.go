@@ -32,6 +32,9 @@ import (
 
 func init() {
 	beforeRender = (*UserInterface).takeOverHostGLState
+	// The host's render thread calls Update, holding its context, for every
+	// frame it renders: the frame runs on it; see inlineFrames.
+	inlineFrames = true
 }
 
 type graphicsDriverCreatorImpl struct {
