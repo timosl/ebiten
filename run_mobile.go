@@ -31,5 +31,9 @@ import (
 // TODO: Remove this. In order to remove this, the gameForUI should be in another package.
 func RunGameWithoutMainLoop(game Game, options *RunGameOptions) {
 	op := toUIRunOptions(options)
+	// As RunGameWithOptions does, so that IsScreenTransparent reports what
+	// a platform that composites a transparent screen (the sailfish build)
+	// was asked for.
+	screenTransparent.Store(op.ScreenTransparent)
 	ui.Get().RunWithoutMainLoop(newGameForUI(game, op.ScreenTransparent), op)
 }

@@ -217,13 +217,10 @@ func TestSailfishOffFrameThread(t *testing.T) {
 	defer runtime.UnlockOSThread()
 	u, r := newTestUI(t)
 
-	// Between frames every thread is off the frame thread, and a read asks
-	// the host for the frame it is done in.
+	// Between frames every thread is off the frame thread. Asking for the
+	// frame is runInFrame's, after the read is queued, not this check's.
 	if !offFrameThread(u) {
 		t.Error("between frames: offFrameThread = false, want true")
-	}
-	if got := r.requests.Load(); got != 1 {
-		t.Errorf("between frames: %d frames requested, want 1", got)
 	}
 
 	enterInlineFrame()
@@ -233,14 +230,11 @@ func TestSailfishOffFrameThread(t *testing.T) {
 	if offFrameThread(u) {
 		t.Error("in a frame, on its thread: offFrameThread = true, want false")
 	}
-	if got := r.requests.Load(); got != 1 {
-		t.Errorf("in a frame, on its thread: %d frames requested, want still 1", got)
-	}
 	if !onOtherThread(func() bool { return offFrameThread(u) }) {
 		t.Error("in a frame, on another thread: offFrameThread = false, want true")
 	}
-	if got := r.requests.Load(); got != 2 {
-		t.Errorf("in a frame, on another thread: %d frames requested, want 2", got)
+	if got := r.requests.Load(); got != 0 {
+		t.Errorf("the check asked for %d frames, want none", got)
 	}
 	leaveInlineFrame()
 
@@ -350,9 +344,8 @@ func TestSailfishInlineFrames(t *testing.T) {
 			}
 			time.Sleep(time.Millisecond)
 		}
-		// The reader asked for its frame and is about to hand the read
-		// to it; give it the moment to block there.
-		time.Sleep(20 * time.Millisecond)
+		// The read is queued before its frame is asked for, so it is
+		// there for the next frame.
 	}
 
 	// A read before the first frame waits for it.

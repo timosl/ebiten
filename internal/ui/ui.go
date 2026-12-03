@@ -191,7 +191,7 @@ func (u *UserInterface) readPixels(img *Image, pixels []byte, region image.Recta
 		// this might be possible (#1704).
 
 		var err error
-		u.context.runInFrame(func() {
+		u.context.runInFrame(u, func() {
 			ok, imgErr := img.readPixels(pixels, region)
 			if imgErr != nil {
 				err = imgErr

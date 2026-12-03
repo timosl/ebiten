@@ -17,6 +17,7 @@ package ui
 import (
 	"errors"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2/internal/atlas"
@@ -89,6 +90,11 @@ type context struct {
 	presentationSkipped bool
 
 	funcsInFrameCh chan func()
+
+	// pending holds the functions of runInFrame under requestFrameFor, in
+	// the order they came.
+	pending  []func()
+	pendingM sync.Mutex
 }
 
 func newContext(game Game, screenTransparent bool) *context {
@@ -545,17 +551,44 @@ func (u *UserInterface) LogicalPositionToClientPositionInDIPs(x, y float64) (flo
 	return u.context.logicalPositionToClientPosition(x, y, u.monitorDeviceScaleFactor())
 }
 
-func (c *context) runInFrame(f func()) {
+// requestFrameFor, if set by a platform, makes runInFrame queue the function
+// and then ask the host for a frame, instead of handing the function to a
+// frame that must already be waiting for it. A host that renders only on
+// request (inlineFrames) runs no frame unless asked, and a frame asked for
+// before the function was handed over could pass before the hand-over and
+// find nothing.
+var requestFrameFor func(u *UserInterface)
+
+func (c *context) runInFrame(ui *UserInterface, f func()) {
 	ch := make(chan struct{})
-	c.funcsInFrameCh <- func() {
+	fn := func() {
 		defer close(ch)
 		f()
 	}
+	if requestFrameFor == nil {
+		c.funcsInFrameCh <- fn
+		<-ch
+		return
+	}
+	c.pendingM.Lock()
+	c.pending = append(c.pending, fn)
+	c.pendingM.Unlock()
+	requestFrameFor(ui)
 	<-ch
 }
 
 func (c *context) processFuncsInFrame(ui *UserInterface) error {
 	var processed bool
+	if requestFrameFor != nil {
+		c.pendingM.Lock()
+		pending := c.pending
+		c.pending = nil
+		c.pendingM.Unlock()
+		for _, f := range pending {
+			f()
+			processed = true
+		}
+	}
 	for {
 		select {
 		case f := <-c.funcsInFrameCh:

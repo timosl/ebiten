@@ -43,12 +43,12 @@ func init() {
 	enterInlineFrame = func() { inlineFrameThread.Store(int64(syscall.Gettid())) }
 	leaveInlineFrame = func() { inlineFrameThread.Store(0) }
 	offFrameThread = func(u *UserInterface) bool {
-		if t := inlineFrameThread.Load(); t != 0 && t == int64(syscall.Gettid()) {
-			return false
-		}
-		u.ScheduleFrame()
-		return true
+		t := inlineFrameThread.Load()
+		return t == 0 || t != int64(syscall.Gettid())
 	}
+	// The read is queued first and the frame asked for after, so the frame
+	// cannot pass before the read is there for it.
+	requestFrameFor = (*UserInterface).ScheduleFrame
 	// The host draws the frame's framebuffer as a texture in its scene, over
 	// the wallpaper (Qt Quick on Sailfish OS, premultiplied alpha): a
 	// transparent screen lets the wallpaper show where the game paints
