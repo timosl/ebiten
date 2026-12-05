@@ -298,6 +298,46 @@ func TestSailfishFirstFrameCreatesTheDriver(t *testing.T) {
 	}
 }
 
+// TestSailfishUnswappedFramesDoNotSleep flushes frames that are not swapped,
+// as a frame that draws nothing is not (a touch that changes nothing): such
+// a frame must return at once, because the host waits for it on its render
+// thread. Without framesPacedByHost every one after the first slept until a
+// sixtieth of a second after the one before, which on D1 (90 Hz) pushed the
+// host's next frame past its vsync.
+func TestSailfishUnswappedFramesDoNotSleep(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if !framesPacedByHost {
+		t.Error("framesPacedByHost is false, want true: the host paces the frames")
+	}
+
+	u, _ := newTestUI(t)
+	game := &testGame{u: u}
+	u.RunWithoutMainLoop(game, &RunOptions{})
+	driver := &noGraphics{}
+	u.graphicsDriver = driver
+
+	const frames = 6
+	start := time.Now()
+	var slowest time.Duration
+	for i := range frames {
+		s := time.Now()
+		if err := u.context.flushCommandsAndWait(false, driver, true, 90); err != nil {
+			t.Fatalf("frame %d: %v", i+1, err)
+		}
+		slowest = max(slowest, time.Since(s))
+	}
+	t.Logf("%d frames that are not swapped: %v, the slowest %v", frames, time.Since(start), slowest)
+	// Flushing nothing takes far less than a millisecond; a sleep about
+	// 16.7 ms.
+	if slowest > 8*time.Millisecond {
+		t.Errorf("the slowest of %d frames that are not swapped took %v, want none near a sixtieth of a second", frames, slowest)
+	}
+}
+
 // TestSailfishInlineFrames runs frames on the test's thread with a driver
 // that draws nothing: a read of pixels before the first frame waits for it,
 // a read on the frame's thread is done at once, a read from another thread

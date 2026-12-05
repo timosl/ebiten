@@ -11,6 +11,8 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): frames a host asks for (requestFrameFor) and frames a host paces (framesPacedByHost).
 
 package ui
 
@@ -265,6 +267,14 @@ func (c *context) readInputStateForTick(ui *UserInterface) {
 	ui.advanceInputTimeToNextTick()
 }
 
+// framesPacedByHost, if set by a platform, says that a host calls each
+// frame when it renders one (inlineFrames), so that flushCommandsAndWait
+// never waits. A frame that draws nothing and is therefore not swapped, as
+// one that only takes a touch that changes nothing, would otherwise sleep up
+// to a sixtieth of a second on the host's render thread and push the host's
+// next frame past its vsync.
+var framesPacedByHost bool
+
 func (c *context) flushCommandsAndWait(needsSwapBuffers bool, graphicsDriver graphicsdriver.Graphics, vsyncEnabled bool, refreshRate int) error {
 	if err := atlas.FlushCommands(graphicsDriver, needsSwapBuffers); err != nil {
 		return err
@@ -278,6 +288,14 @@ func (c *context) flushCommandsAndWait(needsSwapBuffers bool, graphicsDriver gra
 	}
 
 	now := time.Now()
+
+	// A host that calls every frame at its own pace (framesPacedByHost) is
+	// waiting for the frame on its render thread: a sleep here only makes
+	// its next frame late, and nothing has to be kept from running too fast.
+	if framesPacedByHost {
+		c.lastSwapBufferTime = now
+		return nil
+	}
 
 	// A frame that is not swapped with vsync enabled tells nothing about whether swapping buffers
 	// waits for the display, and breaks the run of the frames that returned early.

@@ -37,6 +37,9 @@ func init() {
 	// The host's render thread calls Update, holding its context, for every
 	// frame it renders: the frame runs on it; see inlineFrames.
 	inlineFrames = true
+	// It calls them at its vsync, so a frame never waits for the pace of
+	// the loop: a frame that is not swapped must not sleep on its thread.
+	framesPacedByHost = true
 	// Only that thread has the context current. A goroutine that reads
 	// pixels elsewhere, during a frame or between frames, has the read done
 	// in the next frame, which it asks the host for.
