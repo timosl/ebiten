@@ -11,8 +11,11 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): a hook before rendering, for the sailfish host;
+// frames inline on the host's render thread; a transparent screen where the platform has one.
 
-//go:build android || ios
+//go:build android || ios || (linux && sailfish)
 
 package ui
 
@@ -38,6 +41,34 @@ var (
 
 	// renderEndCh receives when updating finishes.
 	renderEndCh = make(chan struct{})
+
+	// beforeRender, if set, is called by Update on the rendering thread before
+	// a frame is rendered. A platform whose host owns the graphics context sets
+	// it to take over the state the host left behind.
+	beforeRender func(u *UserInterface) error
+
+	// inlineFrames, if set by a platform, makes Update run the whole frame,
+	// the game's Update and Draw included, on the thread that calls it, with
+	// no game goroutine and no render thread loop: every graphics command is
+	// executed where it is issued. A host whose render thread calls Update
+	// then keeps one thread busy for the whole frame instead of handing the
+	// frame back and forth between two threads, each idle while the other
+	// works. On a phone whose frequency governor raises a core's clock only
+	// for a busy core, that is the difference between a frame at the lowest
+	// and at a high clock.
+	inlineFrames bool
+
+	// enterInlineFrame and leaveInlineFrame, if set, bracket a frame under
+	// inlineFrames on the thread it runs on; see offFrameThread.
+	enterInlineFrame, leaveInlineFrame func()
+
+	// screenTransparentAvailable, if set by a platform, makes
+	// IsScreenTransparentAvailable report true: the host composites the
+	// screen's framebuffer over what lies behind it, so that the screen of a
+	// game run with RunOptions.ScreenTransparent is cleared to transparent
+	// (premultiplied 0) before each frame instead of filled with opaque black;
+	// see context.drawGame.
+	screenTransparentAvailable bool
 )
 
 func (u *UserInterface) init() error {
@@ -67,6 +98,16 @@ func (u *UserInterface) Update() error {
 
 	if err := gamepad.Update(0, nil); err != nil {
 		return err
+	}
+
+	if beforeRender != nil {
+		if err := beforeRender(u); err != nil {
+			return err
+		}
+	}
+
+	if inlineFrames {
+		return u.updateInline()
 	}
 
 	ctx, cancel := stdcontext.WithCancel(stdcontext.Background())
@@ -105,6 +146,12 @@ type userInterfaceImpl struct {
 	foreground atomic.Bool
 	errCh      chan error
 
+	// inlineOptions are the options of RunWithoutMainLoop under
+	// inlineFrames, for the graphics driver the first frame creates;
+	// inlineErr is the error the inline game ended with.
+	inlineOptions *RunOptions
+	inlineErr     error
+
 	context *context
 
 	inputState InputState
@@ -135,6 +182,16 @@ func (u *UserInterface) Run(game Game, options *RunOptions) error {
 
 func (u *UserInterface) RunWithoutMainLoop(game Game, options *RunOptions) {
 	vmguest.MarkGuest(false)
+	if inlineFrames {
+		// The game runs from now on, as under runMobile, so that a read of
+		// pixels before the first frame waits for it; the first Update
+		// creates the graphics driver, on the rendering thread. See
+		// updateInline.
+		u.inlineOptions = options
+		u.context = newContext(game, options.ScreenTransparent)
+		u.setRunning(true)
+		return
+	}
 	go func() {
 		if err := u.runMobile(game, options); err != nil {
 			u.errCh <- err
@@ -175,6 +232,51 @@ func (u *UserInterface) runMobile(game Game, options *RunOptions) (err error) {
 			return err
 		}
 	}
+}
+
+// updateInline is a frame under inlineFrames, on the thread that calls
+// Update: the first one does what runMobile does before its loop, every one
+// what update does, and a panic becomes the error, as runMobile makes it.
+// The graphics commands run where they are issued: the render thread is the
+// no-op thread of graphicscommand, which runMobile would have replaced.
+func (u *UserInterface) updateInline() (err error) {
+	if u.inlineErr != nil {
+		return u.inlineErr
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%v\n%s", r, string(debug.Stack()))
+		}
+		if err != nil {
+			u.inlineErr = err
+			u.setRunning(false)
+		}
+	}()
+
+	if u.context == nil {
+		return nil // RunWithoutMainLoop has not been called yet
+	}
+	if u.graphicsDriver == nil {
+		options := u.inlineOptions
+		g, lib, err := newGraphicsDriver(&graphicsDriverCreatorImpl{
+			colorSpace: options.ColorSpace,
+		}, options.GraphicsLibrary)
+		if err != nil {
+			return err
+		}
+		u.graphicsDriver = g
+		u.setGraphicsLibrary(lib)
+		close(u.graphicsLibraryInitCh)
+	}
+	if enterInlineFrame != nil {
+		enterInlineFrame()
+		defer leaveInlineFrame()
+	}
+
+	w, h := u.outsideSize()
+	s := theMonitor.DeviceScaleFactor()
+	sw, sh := u.screenSize(w, h, s)
+	return u.context.updateFrame(u.graphicsDriver, w, h, sw, sh, s, u, true)
 }
 
 // outsideSize must be called on the same goroutine as update().
@@ -427,5 +529,5 @@ func (u *UserInterface) updateIconIfNeeded() error {
 }
 
 func IsScreenTransparentAvailable() bool {
-	return false
+	return screenTransparentAvailable
 }

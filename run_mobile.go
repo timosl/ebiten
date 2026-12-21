@@ -11,8 +11,10 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): build constraints for the sailfish tag; RunGameWithoutMainLoop stores ScreenTransparent.
 
-//go:build android || ios
+//go:build android || ios || (linux && sailfish)
 
 package ebiten
 
@@ -29,5 +31,9 @@ import (
 // TODO: Remove this. In order to remove this, the gameForUI should be in another package.
 func RunGameWithoutMainLoop(game Game, options *RunGameOptions) {
 	op := toUIRunOptions(options)
+	// As RunGameWithOptions does, so that IsScreenTransparent reports what
+	// a platform that composites a transparent screen (the sailfish build)
+	// was asked for.
+	screenTransparent.Store(op.ScreenTransparent)
 	ui.Get().RunWithoutMainLoop(newGameForUI(game, op.ScreenTransparent), op)
 }

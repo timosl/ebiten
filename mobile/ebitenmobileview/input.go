@@ -11,8 +11,10 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): build constraints for the sailfish tag.
 
-//go:build android || ios
+//go:build android || ios || (linux && sailfish)
 
 package ebitenmobileview
 

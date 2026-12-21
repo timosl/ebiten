@@ -11,6 +11,8 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): the host-driven text input driver, shared with sailfish.
 
 package textinput
 
@@ -60,6 +62,23 @@ func (d *diffSender) reset(value string) {
 	d.committedValue = ""
 	d.committedCaretInBytes = 0
 	d.committedThisSession = false
+}
+
+// resetCommitted records that the platform buffer was reseeded with value, the
+// caret at caretInBytes, for a session that has already been handed a commit.
+// The edits reported from now on are diffed against value, as reset does, but
+// belong to the session after that commit, whose surrounding text is what the
+// commit leaves behind: they are expressed relative to the caret, as the edits
+// that follow a commit sent by trySend are.
+//
+// A reseed can be stale this way when the platform applies it after edits of
+// the previous generation were already diffed into a commit for the session
+// the seed is for.
+func (d *diffSender) resetCommitted(value string, caretInBytes int) {
+	d.reset(value)
+	d.committedValue = value
+	d.committedCaretInBytes = caretInBytes
+	d.committedThisSession = true
 }
 
 // baseline returns the text the buffer's snapshots are diffed against and the

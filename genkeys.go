@@ -11,6 +11,8 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): the build constraints of internal/ui/keys_glfw.go for the sailfish tag.
 
 //go:build ignore
 
@@ -794,13 +796,15 @@ func main() {
 		// The build tag can't be included in the templates because of `go vet`.
 		// Pass the build tag and extract this in the template to make `go vet` happy.
 		var buildConstraints string
+		license := license
 		switch path {
 		case filepath.Join("internal", "glfw", "keys.go"):
 			buildConstraints = "//go:build darwin || freebsd || linux || netbsd || windows"
 		case filepath.Join("internal", "ui", "keys_mobile.go"):
 			buildConstraints = "//go:build android || ios"
 		case filepath.Join("internal", "ui", "keys_glfw.go"):
-			buildConstraints = "//go:build !android && !ios && !js && !nintendosdk && !playstation5"
+			buildConstraints = "//go:build !android && !ios && !js && !nintendosdk && !playstation5 && !(linux && sailfish)"
+			license += "//\n// Modified for gift/sailfish (github.com/worldiety/gift): build constraints for the sailfish tag.\n"
 		}
 		// NOTE: According to godoc, maps are automatically sorted by key.
 		w := bufio.NewWriter(f)

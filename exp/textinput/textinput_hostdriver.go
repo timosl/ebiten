@@ -11,6 +11,10 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified for gift/sailfish (github.com/worldiety/gift): the host-driven text input driver, shared with sailfish.
+
+//go:build android || (linux && sailfish)
 
 package textinput
 
@@ -73,7 +77,7 @@ func (t *textInputImpl) Start(bounds image.Rectangle, textBeforeCaret, textAfter
 	bounds = caretBoundsInClientNativePixels(bounds)
 	value := textBeforeCaret + textAfterCaret
 	caret := max(convertByteCountToUTF16Count(textBeforeCaret, len(textBeforeCaret)), 0)
-	generation := t.recordStart(value)
+	generation := t.recordStart(value, len(textBeforeCaret))
 
 	ch, end := t.events.start()
 
@@ -89,13 +93,13 @@ func (t *textInputImpl) Start(bounds image.Rectangle, textBeforeCaret, textAfter
 // diff baseline is not switched here: until the platform applies the seed, the
 // buffer still holds the previous target, whose states keep flowing through
 // the sender (see seedGate).
-func (t *textInputImpl) recordStart(value string) int {
+func (t *textInputImpl) recordStart(value string, caretInBytes int) int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
 	t.active = true
 	t.closedTicks = 0
-	return t.gate.start(value)
+	return t.gate.startWithCaret(value, caretInBytes)
 }
 
 // onState handles a state reported by the platform text buffer.
@@ -122,12 +126,8 @@ func (t *textInputImpl) handleState(text string, selectionStartInUTF16, selectio
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	resetBaseline, ok := t.gate.admit(generation)
-	if !ok {
+	if !admitHostState(&t.gate, &t.sender, t.events, generation) {
 		return false
-	}
-	if resetBaseline {
-		t.sender.reset(t.gate.pendingValue)
 	}
 
 	// The selection does not track the preedit on a virtual keyboard; see
