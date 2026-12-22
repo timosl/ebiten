@@ -40,10 +40,13 @@ var (
 	renderEndCh = make(chan struct{})
 )
 
+// isSailfish reports whether the platform is Sailfish OS, the only one here besides Android and iOS.
+const isSailfish = runtime.GOOS != "android" && runtime.GOOS != "ios"
+
 func (u *UserInterface) init() error {
 	u.userInterfaceImpl = userInterfaceImpl{
 		graphicsLibraryInitCh: make(chan struct{}),
-		errCh:                 make(chan error),
+		errCh:                 make(chan error, 1),
 	}
 	// Give a default outside size so that the game can start without initializing them.
 	u.userInterfaceImpl.outsideSize.Store(&pointF{x: 640, y: 480})
@@ -67,6 +70,10 @@ func (u *UserInterface) Update() error {
 
 	if err := gamepad.Update(0, nil); err != nil {
 		return err
+	}
+
+	if isSailfish && u.singleThread {
+		return u.updateSingleThread()
 	}
 
 	ctx, cancel := stdcontext.WithCancel(stdcontext.Background())
@@ -105,6 +112,10 @@ type userInterfaceImpl struct {
 	foreground atomic.Bool
 	errCh      chan error
 
+	// singleThread reports whether a frame runs on the thread that calls Update. It is set before the
+	// first call of Update.
+	singleThread bool
+
 	context *context
 
 	inputState InputState
@@ -135,6 +146,16 @@ func (u *UserInterface) Run(game Game, options *RunOptions) error {
 
 func (u *UserInterface) RunWithoutMainLoop(game Game, options *RunOptions) {
 	vmguest.MarkGuest(false)
+	// Only Sailfish OS supports the single thread mode here.
+	if isSailfish && (options.SingleThread || buildTagSingleThread) {
+		u.singleThread = true
+		if err := u.initGame(game, options); err != nil {
+			u.errCh <- err
+			return
+		}
+		u.setRunning(true)
+		return
+	}
 	go func() {
 		if err := u.runMobile(game, options); err != nil {
 			u.errCh <- err
@@ -158,6 +179,19 @@ func (u *UserInterface) runMobile(game Game, options *RunOptions) (err error) {
 	u.setRunning(true)
 	defer u.setRunning(false)
 
+	if err := u.initGame(game, options); err != nil {
+		return err
+	}
+
+	for {
+		if err := u.update(); err != nil {
+			return err
+		}
+	}
+}
+
+// initGame creates the context and the graphics driver for the game.
+func (u *UserInterface) initGame(game Game, options *RunOptions) error {
 	u.context = newContext(game, options.ScreenTransparent)
 
 	g, lib, err := newGraphicsDriver(&graphicsDriverCreatorImpl{
@@ -169,15 +203,10 @@ func (u *UserInterface) runMobile(game Game, options *RunOptions) (err error) {
 	u.graphicsDriver = g
 	u.setGraphicsLibrary(lib)
 	close(u.graphicsLibraryInitCh)
-
-	for {
-		if err := u.update(); err != nil {
-			return err
-		}
-	}
+	return nil
 }
 
-// outsideSize must be called on the same goroutine as update().
+// outsideSize must be called on the same goroutine as updateFrame().
 func (u *UserInterface) outsideSize() (float64, float64) {
 	s := u.userInterfaceImpl.outsideSize.Load()
 	return s.x, s.y
@@ -189,6 +218,30 @@ func (u *UserInterface) update() error {
 		renderEndCh <- struct{}{}
 	}()
 
+	return u.updateFrame()
+}
+
+// updateSingleThread runs one frame on the calling thread.
+func (u *UserInterface) updateSingleThread() (err error) {
+	// The game has ended or failed to start, and Update has already returned the error.
+	if !u.isRunning() {
+		return nil
+	}
+
+	// Convert the panic to a regular error as runMobile does.
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%v\n%s", r, string(debug.Stack()))
+		}
+		if err != nil {
+			u.setRunning(false)
+		}
+	}()
+
+	return u.updateFrame()
+}
+
+func (u *UserInterface) updateFrame() error {
 	w, h := u.outsideSize()
 	s := theMonitor.DeviceScaleFactor()
 	sw, sh := u.screenSize(w, h, s)
@@ -200,7 +253,7 @@ func (u *UserInterface) update() error {
 
 // screenSize returns the size of the rendering surface, in pixels.
 //
-// screenSize must be called on the same goroutine as update().
+// screenSize must be called on the same goroutine as updateFrame().
 func (u *UserInterface) screenSize(outsideWidth, outsideHeight float64, deviceScaleFactor float64) (int, int) {
 	if s := u.userInterfaceImpl.surfaceSize.Load(); s != nil {
 		return s.x, s.y

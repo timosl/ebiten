@@ -272,8 +272,9 @@ type RunGameOptions struct {
 	// If you use this you will have to manage threads yourself.
 	// Functions like `SetWindowSize` will no longer be concurrent-safe in the single thread mode.
 	// They must be called from the main thread or the same goroutine as the given game's callback functions like Update.
+	// On Sailfish OS, call them only from the callback functions, as these run on the rendering thread.
 	//
-	// SingleThread works only with desktops and consoles.
+	// SingleThread works only with desktops, consoles, and Sailfish OS.
 	//
 	// If SingleThread is false, and if the build tag `ebitenginesinglethread` is specified,
 	// the single thread mode is used.

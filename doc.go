@@ -116,7 +116,8 @@
 // `ebitenginesinglethread` disables Ebitengine's thread safety to unlock maximum performance. If you use this you will have
 // to manage threads yourself. Functions like `SetWindowSize` will no longer be concurrent-safe with this build tag.
 // They must be called from the main thread or the same goroutine as the given game's callback functions like Update.
-// `ebitenginesinglethread` works only with desktops and consoles.
+// On Sailfish OS, call them only from the callback functions, as these run on the rendering thread.
+// `ebitenginesinglethread` works only with desktops, consoles, and Sailfish OS.
 // `ebitenginesinglethread` was deprecated as of v2.7. Use RunGameOptions.SingleThread instead.
 //
 // `ebitenginevmguest` allows the environment variable `EBITENGINE_VM_ENDPOINT` to run the game as a
