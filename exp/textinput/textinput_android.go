@@ -73,29 +73,31 @@ func (t *textInputImpl) Start(bounds image.Rectangle, textBeforeCaret, textAfter
 	bounds = caretBoundsInClientNativePixels(bounds)
 	value := textBeforeCaret + textAfterCaret
 	caret := max(convertByteCountToUTF16Count(textBeforeCaret, len(textBeforeCaret)), 0)
-	generation := t.recordStart(value)
+	generation := t.recordStart(value, len(textBeforeCaret))
 
 	ch, end := t.events.start()
 
 	if !ui.Get().StartPlatformTextInput(value, caret, caret, bounds, generation) {
 		// No driver is registered: the view predates text input support.
+		// Nothing applies the seed, so drop it.
+		t.markIMEDiscardNeeded()
 		end()
 		return nil, nil
 	}
 	return ch, end
 }
 
-// recordStart records value as the next seed and returns its generation. The
-// diff baseline is not switched here: until the platform applies the seed, the
-// buffer still holds the previous target, whose states keep flowing through
-// the sender (see seedGate).
-func (t *textInputImpl) recordStart(value string) int {
+// recordStart records value, with the caret at caretInBytes, as the next seed
+// and returns its generation. The diff baseline is not switched here: until the
+// platform applies the seed, the buffer still holds the previous target, whose
+// states keep flowing through the sender (see seedGate).
+func (t *textInputImpl) recordStart(value string, caretInBytes int) int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
 	t.active = true
 	t.closedTicks = 0
-	return t.gate.start(value)
+	return t.gate.start(value, caretInBytes)
 }
 
 // onState handles a state reported by the platform text buffer.
@@ -122,12 +124,12 @@ func (t *textInputImpl) handleState(text string, selectionStartInUTF16, selectio
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	resetBaseline, ok := t.gate.admit(generation)
+	applied, ok := t.gate.admit(generation)
 	if !ok {
 		return false
 	}
-	if resetBaseline {
-		t.sender.reset(t.gate.pendingValue)
+	if applied != nil {
+		t.sender.reset(applied.value, applied.caretInBytes)
 	}
 
 	// The selection does not track the preedit on a virtual keyboard; see

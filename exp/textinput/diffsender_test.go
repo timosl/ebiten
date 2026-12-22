@@ -318,11 +318,11 @@ func TestDiffSenderCompositionRemovingCommittedText(t *testing.T) {
 	if got, want := states[0].Text, ""; got != want {
 		t.Errorf("Text = %q, want %q", got, want)
 	}
-	if got, want := states[0].ReplacementStartInBytes, 1; got != want {
-		t.Errorf("ReplacementStartInBytes = %d, want %d", got, want)
+	if got, want := states[0].ReplacementStartInRunes, -1; got != want {
+		t.Errorf("ReplacementStartInRunes = %d, want %d", got, want)
 	}
-	if got, want := states[0].ReplacementEndInBytes, 2; got != want {
-		t.Errorf("ReplacementEndInBytes = %d, want %d", got, want)
+	if got, want := states[0].ReplacementEndInRunes, 0; got != want {
+		t.Errorf("ReplacementEndInRunes = %d, want %d", got, want)
 	}
 }
 
@@ -380,5 +380,81 @@ func TestHandlePlatformStateLegacyField(t *testing.T) {
 	}
 	if !h.LegacyCleared() {
 		t.Errorf("LegacyCleared() = false, want true")
+	}
+}
+
+func TestDiffSenderEditAfterStaleSeed(t *testing.T) {
+	testCases := []struct {
+		name       string
+		text       string
+		first      string
+		beforeSeed string
+		afterSeed  string
+		want       string
+	}{
+		{
+			name:       "insertion",
+			text:       "ab",
+			first:      "abc",
+			beforeSeed: "abcd",
+			afterSeed:  "abce",
+			want:       "abcde",
+		},
+		{
+			name:       "deletion",
+			text:       "hello",
+			first:      "hell",
+			beforeSeed: "hel",
+			afterSeed:  "hel",
+			want:       "he",
+		},
+		{
+			name:       "deletion of a longer rune",
+			text:       "日éa",
+			first:      "日é",
+			beforeSeed: "日",
+			afterSeed:  "日",
+			want:       "",
+		},
+		{
+			name:       "deletion of a shorter rune",
+			text:       "éa日b",
+			first:      "éa日",
+			beforeSeed: "éa",
+			afterSeed:  "éa",
+			want:       "é",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := textinput.NewDiffSender(tc.text, "")
+			send := func(value string) {
+				caret := textinput.ConvertByteCountToUTF16Count(value, len(value))
+				d.TrySend(value, caret, caret, true, textinput.CommitRegular)
+			}
+			text := tc.text
+			next := func() {
+				t.Helper()
+				if err := d.Update(); err != nil {
+					t.Fatal(err)
+				}
+				c := d.Commit()
+				if c == nil {
+					t.Fatalf("Commit() = nil after %q, want a commit", text)
+				}
+				text, _ = applyCommit(c)
+				d.StartNextSession(text, "")
+			}
+
+			send(tc.first)
+			send(tc.beforeSeed)
+			next()
+			send(tc.afterSeed)
+			next()
+			next()
+			if got, want := text, tc.want; got != want {
+				t.Errorf("text = %q, want %q", got, want)
+			}
+		})
 	}
 }

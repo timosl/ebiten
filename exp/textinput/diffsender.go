@@ -16,14 +16,16 @@ package textinput
 
 // diffSender turns snapshots of a platform text buffer, seeded with the active
 // session's surrounding text, into textInputState updates, by diffing each
-// snapshot against a baseline.
+// snapshot against a baseline: the last seed, or the buffer the last commit
+// left behind.
 //
 // A commit ends the session, while the platform keeps reporting edits until the
-// application starts the next one. Those edits belong to that next session, so
-// they are diffed against the buffer the commit left behind, which the
-// application reproduces by applying the commit, and are expressed relative to
-// its caret: the next session brings its own surrounding text, and applying the
-// commit leaves its caret at the end of the committed text.
+// application starts the next one. A platform can also apply the seed of a
+// session after that session got its commit. An edit can therefore reach a
+// session whose surrounding text is not the baseline. It is expressed relative
+// to the caret, as applying a commit leaves the application's caret at the end
+// of the committed text, where the buffer's is, and in runes, as the text
+// around the caret can have other lengths in bytes.
 type diffSender struct {
 	events *textInputEvents
 
@@ -36,40 +38,25 @@ type diffSender struct {
 	lastSentSelStart  int
 	lastSentSelEnd    int
 
-	// committedValue is the buffer as of the last commit sent and
-	// committedCaretInBytes the caret within it, at the end of the committed
-	// text. Meaningful only while committedThisSession is true.
+	// baselineValue is the text the buffer's snapshots are diffed against and
+	// baselineCaretInBytes the caret within it: the last seed until a commit, and
+	// the buffer that commit left behind afterwards.
 	//
 	// A composition leaves them alone: its finalization must commit the whole
 	// composition, not the difference from its last snapshot.
-	committedValue        string
-	committedCaretInBytes int
-
-	// committedThisSession reports whether the session the buffer was seeded for
-	// has already committed.
-	committedThisSession bool
+	baselineValue        string
+	baselineCaretInBytes int
 }
 
-// reset records that the platform buffer was reseeded with value, the session's
-// surrounding text, making it the diff baseline.
-func (d *diffSender) reset(value string) {
+// reset records that the platform buffer was reseeded with value and the caret
+// at caretInBytes, making it the diff baseline.
+func (d *diffSender) reset(value string, caretInBytes int) {
 	d.lastSentValue = value
 	d.lastSentCommitted = true
 	d.lastSentSelStart = 0
 	d.lastSentSelEnd = 0
-	d.committedValue = ""
-	d.committedCaretInBytes = 0
-	d.committedThisSession = false
-}
-
-// baseline returns the text the buffer's snapshots are diffed against and the
-// caret within it: session s's surrounding text until s commits, and the buffer
-// that commit left behind afterwards.
-func (d *diffSender) baseline(s *session) (value string, caretInBytes int) {
-	if d.committedThisSession {
-		return d.committedValue, d.committedCaretInBytes
-	}
-	return s.textBeforeCaret + s.textAfterCaret, len(s.textBeforeCaret)
+	d.baselineValue = value
+	d.baselineCaretInBytes = caretInBytes
 }
 
 // compositionSelectionInBytes returns the selection within the preedit, as a
@@ -100,8 +87,8 @@ func compositionSelectionInBytes(value string, preeditStart, preeditLen, selStar
 // (startSession installs the session only after starting the platform text
 // input), or the teardown noise of a dismissal.
 func handlePlatformState(events *textInputEvents, sender *diffSender, legacyCleared *bool, value string, selStartInUTF16, selEndInUTF16 int, caretAtPreeditEnd bool, kind commitKind, fieldFocused bool) (clearBuffer bool) {
-	if s := events.getActiveSession(); s != nil {
-		sender.trySend(s, value, selStartInUTF16, selEndInUTF16, caretAtPreeditEnd, kind)
+	if events.getActiveSession() != nil {
+		sender.trySend(value, selStartInUTF16, selEndInUTF16, caretAtPreeditEnd, kind)
 		return false
 	}
 
@@ -140,7 +127,7 @@ func handlePlatformState(events *textInputEvents, sender *diffSender, legacyClea
 // replacement range. value is the buffer's current content and selStartInUTF16
 // and selEndInUTF16 its selection; caretAtPreeditEnd is documented at
 // [compositionSelectionInBytes].
-func (d *diffSender) trySend(s *session, value string, selStartInUTF16, selEndInUTF16 int, caretAtPreeditEnd bool, kind commitKind) {
+func (d *diffSender) trySend(value string, selStartInUTF16, selEndInUTF16 int, caretAtPreeditEnd bool, kind commitKind) {
 	// A composition is compared against the last state sent in
 	// trySendComposition, which knows the selection it would report.
 	if kind.committed() && d.lastSentCommitted && value == d.lastSentValue {
@@ -148,7 +135,7 @@ func (d *diffSender) trySend(s *session, value string, selStartInUTF16, selEndIn
 	}
 
 	if !kind.committed() {
-		if d.trySendComposition(s, value, selStartInUTF16, selEndInUTF16, caretAtPreeditEnd) {
+		if d.trySendComposition(value, selStartInUTF16, selEndInUTF16, caretAtPreeditEnd) {
 			return
 		}
 		// A virtual-keyboard deletion removes committed bytes; deliver it as a
@@ -156,38 +143,27 @@ func (d *diffSender) trySend(s *session, value string, selStartInUTF16, selEndIn
 		kind = commitRegular
 	}
 
-	baseline, baselineCaretInBytes := d.baseline(s)
-
 	// The caret is at the end of the committed text; anchor on it so an
 	// insertion into repeated surrounding text is not misplaced at the end.
 	caretInBytes := convertUTF16CountToByteCount(value, selStartInUTF16)
-	text, replStartInBytes, replEndInBytes := computeReplacement(baseline, value, caretInBytes)
+	text, replStartInBytes, replEndInBytes := computeReplacement(d.baselineValue, value, caretInBytes)
 
 	// Applying the commit leaves the application's caret at the end of the
-	// committed text: the baseline for the edits reported until the next session
-	// starts.
+	// committed text: the baseline for the edits reported until the buffer is
+	// reseeded.
 	committedCaretInBytes := replStartInBytes + len(text)
-
-	// The session the baseline came from has ended, so the range is not in the
-	// coordinates of the session that receives this commit.
-	relative := d.committedThisSession
-	if relative {
-		replStartInBytes -= baselineCaretInBytes
-		replEndInBytes -= baselineCaretInBytes
-	}
 
 	d.events.send(textInputState{
 		Text:                       text,
-		ReplacementStartInBytes:    replStartInBytes,
-		ReplacementEndInBytes:      replEndInBytes,
-		ReplacementRelativeToCaret: relative,
+		ReplacementRelativeToCaret: true,
+		ReplacementStartInRunes:    runeCountBetween(d.baselineValue, d.baselineCaretInBytes, replStartInBytes),
+		ReplacementEndInRunes:      runeCountBetween(d.baselineValue, d.baselineCaretInBytes, replEndInBytes),
 		CommitKind:                 kind,
 	})
 	d.lastSentValue = value
 	d.lastSentCommitted = true
-	d.committedValue = value
-	d.committedCaretInBytes = committedCaretInBytes
-	d.committedThisSession = true
+	d.baselineValue = value
+	d.baselineCaretInBytes = committedCaretInBytes
 	d.events.end()
 }
 
@@ -195,14 +171,13 @@ func (d *diffSender) trySend(s *session, value string, selStartInUTF16, selEndIn
 // caret, and reports whether it could: a preedit cannot express an edit that
 // removes text from the baseline. The arguments are documented at
 // [diffSender.trySend].
-func (d *diffSender) trySendComposition(s *session, value string, selStartInUTF16, selEndInUTF16 int, caretAtPreeditEnd bool) bool {
+func (d *diffSender) trySendComposition(value string, selStartInUTF16, selEndInUTF16 int, caretAtPreeditEnd bool) bool {
 	// The preedit ends where the unchanged after-caret text begins. Anchor there
 	// rather than at the caret, which may sit inside the preedit during
 	// conversion, so the preedit is located correctly even when the surrounding
 	// text repeats.
-	baseline, baselineCaretInBytes := d.baseline(s)
-	preeditEnd := len(value) - (len(baseline) - baselineCaretInBytes)
-	text, replStartInBytes, replEndInBytes := computeReplacement(baseline, value, preeditEnd)
+	preeditEnd := len(value) - (len(d.baselineValue) - d.baselineCaretInBytes)
+	text, replStartInBytes, replEndInBytes := computeReplacement(d.baselineValue, value, preeditEnd)
 	if replStartInBytes < replEndInBytes {
 		return false
 	}

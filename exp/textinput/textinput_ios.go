@@ -333,7 +333,7 @@ func (t *textInputImpl) Start(bounds image.Rectangle, textBeforeCaret, textAfter
 	bounds = caretBoundsInClientNativePixels(bounds)
 	value := textBeforeCaret + textAfterCaret
 	caret := max(convertByteCountToUTF16Count(textBeforeCaret, len(textBeforeCaret)), 0)
-	t.setPendingStart(value, caret, bounds)
+	t.setPendingStart(value, caret, len(textBeforeCaret), bounds)
 
 	ch, end := t.events.start()
 
@@ -345,7 +345,7 @@ func (t *textInputImpl) Start(bounds image.Rectangle, textBeforeCaret, textAfter
 
 // setPendingStart records the seed for the next ebitengineApplyStart and makes
 // value the diff baseline.
-func (t *textInputImpl) setPendingStart(value string, caretInUTF16 int, bounds image.Rectangle) {
+func (t *textInputImpl) setPendingStart(value string, caretInUTF16, caretInBytes int, bounds image.Rectangle) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
@@ -356,7 +356,7 @@ func (t *textInputImpl) setPendingStart(value string, caretInUTF16 int, bounds i
 	t.cancelled = false
 	t.active = true
 	t.closedTicks = 0
-	t.sender.reset(value)
+	t.sender.reset(value, caretInBytes)
 }
 
 // pendingStart returns the seed recorded by the last Start, and whether its

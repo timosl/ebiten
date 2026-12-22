@@ -14,6 +14,10 @@
 
 package textinput
 
+import (
+	"slices"
+)
+
 // seedGate arbitrates asynchronous reseeding of a platform text buffer. Start
 // posts a seed the platform applies later, and every state the platform
 // reports carries the generation of the seed its buffer was on. Until the new
@@ -21,17 +25,32 @@ package textinput
 // the previous generation are genuine edits and stay accepted; states of an
 // abandoned target are dropped.
 type seedGate struct {
-	generation    int
-	abandoned     int
-	pendingValue  string
-	baselineReset bool
+	generation int
+	abandoned  int
+
+	// seeds holds the seeds that no state was admitted for yet, in order of
+	// generation, as the platform can apply a seed after a newer one was posted.
+	// A seed is also dropped when a state of a newer one is admitted, and by
+	// abandon.
+	seeds []seed
 }
 
-// start records value as the next seed and returns its generation.
-func (g *seedGate) start(value string) int {
+// seed is the content a platform text buffer is seeded with.
+type seed struct {
+	generation   int
+	value        string
+	caretInBytes int
+}
+
+// start records value, with the caret at caretInBytes, as the next seed and
+// returns its generation.
+func (g *seedGate) start(value string, caretInBytes int) int {
 	g.generation++
-	g.pendingValue = value
-	g.baselineReset = false
+	g.seeds = append(g.seeds, seed{
+		generation:   g.generation,
+		value:        value,
+		caretInBytes: caretInBytes,
+	})
 	return g.generation
 }
 
@@ -39,24 +58,23 @@ func (g *seedGate) start(value string) int {
 // states from now on.
 func (g *seedGate) abandon() {
 	g.abandoned = g.generation
+	g.seeds = nil
 }
 
-// admit reports whether the caller must reset the diff baseline to the
-// pending seed, and whether a state of generation is delivered. The first
-// admitted state of the current generation is the first one reported for the
-// applied seed, so the baseline switches there.
-func (g *seedGate) admit(generation int) (resetBaseline bool, ok bool) {
+// admit reports whether a state of generation is delivered. For the first state
+// of a generation, admit also returns the seed the platform has applied, which
+// the caller must make the diff baseline.
+func (g *seedGate) admit(generation int) (applied *seed, ok bool) {
 	if generation <= g.abandoned || generation > g.generation {
-		return false, false
+		return nil, false
 	}
-	if generation < g.generation {
-		// The platform has not applied the latest seed yet; the state
-		// continues the previous target.
-		return false, true
+	i := slices.IndexFunc(g.seeds, func(s seed) bool {
+		return s.generation == generation
+	})
+	if i < 0 {
+		return nil, true
 	}
-	if !g.baselineReset {
-		g.baselineReset = true
-		return true, true
-	}
-	return false, true
+	s := g.seeds[i]
+	g.seeds = slices.Delete(g.seeds, 0, i+1)
+	return &s, true
 }

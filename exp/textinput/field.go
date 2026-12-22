@@ -249,10 +249,10 @@ func (f *Field) commit(state textInputState) {
 
 	replStart, replEnd := state.ReplacementStartInBytes, state.ReplacementEndInBytes
 	if state.ReplacementRelativeToCaret {
-		// A state queued for a session this field took over instead carries
-		// offsets from that session's caret, which is this field's selection.
-		replStart = min(max(f.selectionStartInBytes+replStart, 0), len(f.text))
-		replEnd = min(max(f.selectionStartInBytes+replEnd, replStart), len(f.text))
+		// The range is given in runes from the session's caret, which is this
+		// field's selection.
+		replStart = advanceByRunes(f.text, f.selectionStartInBytes, state.ReplacementStartInRunes)
+		replEnd = advanceByRunes(f.text, f.selectionStartInBytes, state.ReplacementEndInRunes)
 	}
 	if replEnd-replStart > 0 {
 		if f.selectionStartInBytes > replStart {

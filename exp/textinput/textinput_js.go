@@ -399,7 +399,7 @@ func (t *textInputImpl) setSurroundingTextToTextarea(textBeforeCaret, textAfterC
 	if t.textareaElement.Get("selectionStart").Int() != caret || t.textareaElement.Get("selectionEnd").Int() != caret {
 		t.textareaElement.Call("setSelectionRange", caret, caret)
 	}
-	t.sender.reset(value)
+	t.sender.reset(value, len(textBeforeCaret))
 }
 
 func (t *textInputImpl) trySend(kind commitKind) {
@@ -410,8 +410,7 @@ func (t *textInputImpl) trySend(kind commitKind) {
 		return
 	}
 
-	s := t.events.getActiveSession()
-	if s == nil {
+	if t.events.getActiveSession() == nil {
 		// No session means the deprecated Field is inputting; it uses the legacy
 		// whole-value path.
 		// TODO: Remove trySendLegacy and this branch once Field is gone; a
@@ -426,7 +425,7 @@ func (t *textInputImpl) trySend(kind commitKind) {
 	value := t.textareaElement.Get("value").String()
 	selStart := t.textareaElement.Get("selectionStart").Int()
 	selEnd := t.textareaElement.Get("selectionEnd").Int()
-	t.sender.trySend(s, value, selStart, selEnd, isVirtualKeyboard(), kind)
+	t.sender.trySend(value, selStart, selEnd, isVirtualKeyboard(), kind)
 }
 
 func (t *textInputImpl) trySendLegacy(kind commitKind) {

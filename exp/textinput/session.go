@@ -189,12 +189,12 @@ func (s *session) Update() error {
 				switch {
 				case st.ReplacementRelativeToCaret:
 					// The edit was diffed against a buffer whose caret sat where
-					// this session's does, but whose surrounding text was the
-					// previous session's. Clamp: this session decides how much
-					// text around the caret it exposes.
-					total := preLen + len(s.textAfterCaret)
-					replStart = min(max(preLen+replStart, 0), total)
-					replEnd = min(max(preLen+replEnd, replStart), total)
+					// this session's does, but whose surrounding text can differ
+					// from this session's. The range does not go beyond the text
+					// this session exposes around the caret.
+					text := s.textBeforeCaret + s.textAfterCaret
+					replStart = advanceByRunes(text, preLen, st.ReplacementStartInRunes)
+					replEnd = advanceByRunes(text, preLen, st.ReplacementEndInRunes)
 				case replStart == noReplacement || replEnd == noReplacement:
 					replStart = preLen
 					replEnd = preLen

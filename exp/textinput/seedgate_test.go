@@ -25,16 +25,16 @@ func TestSeedGateAdmitsCurrentGeneration(t *testing.T) {
 	gen := g.Start("abc")
 
 	// The first admitted state of the applied seed switches the baseline.
-	reset, ok := g.Admit(gen)
+	value, reset, ok := g.Admit(gen)
 	if !ok || !reset {
 		t.Errorf("Admit(%d) = %t, %t, want true, true", gen, ok, reset)
 	}
-	if got, want := g.PendingValue(), "abc"; got != want {
-		t.Errorf("PendingValue() = %q, want %q", got, want)
+	if got, want := value, "abc"; got != want {
+		t.Errorf("value = %q, want %q", got, want)
 	}
 
 	// Later states of the same generation do not switch it again.
-	reset, ok = g.Admit(gen)
+	_, reset, ok = g.Admit(gen)
 	if !ok || reset {
 		t.Errorf("Admit(%d) = %t, %t, want true, false", gen, ok, reset)
 	}
@@ -47,7 +47,7 @@ func TestSeedGateAdmitsCurrentGeneration(t *testing.T) {
 func TestSeedGateAdmitsPreviousGenerationUntilApplied(t *testing.T) {
 	var g textinput.SeedGate
 	gen1 := g.Start("abc")
-	if _, ok := g.Admit(gen1); !ok {
+	if _, _, ok := g.Admit(gen1); !ok {
 		t.Fatalf("Admit(%d) = false, want true", gen1)
 	}
 
@@ -55,13 +55,13 @@ func TestSeedGateAdmitsPreviousGenerationUntilApplied(t *testing.T) {
 	gen2 := g.Start("abcd")
 
 	// The rapid follow-up edit still carries the previous generation.
-	reset, ok := g.Admit(gen1)
+	_, reset, ok := g.Admit(gen1)
 	if !ok || reset {
 		t.Errorf("Admit(%d) = %t, %t, want true, false", gen1, ok, reset)
 	}
 
 	// The first state of the applied seed switches the baseline.
-	reset, ok = g.Admit(gen2)
+	_, reset, ok = g.Admit(gen2)
 	if !ok || !reset {
 		t.Errorf("Admit(%d) = %t, %t, want true, true", gen2, ok, reset)
 	}
@@ -74,16 +74,16 @@ func TestSeedGateDropsAbandonedGenerations(t *testing.T) {
 
 	// States of the abandoned target are dropped, even from before newer
 	// starts.
-	if _, ok := g.Admit(gen1); ok {
+	if _, _, ok := g.Admit(gen1); ok {
 		t.Errorf("Admit(%d) = true, want false", gen1)
 	}
 	gen2 := g.Start("def")
-	if _, ok := g.Admit(gen1); ok {
+	if _, _, ok := g.Admit(gen1); ok {
 		t.Errorf("Admit(%d) = true, want false", gen1)
 	}
 
 	// The next target's states are admitted.
-	if reset, ok := g.Admit(gen2); !ok || !reset {
+	if _, reset, ok := g.Admit(gen2); !ok || !reset {
 		t.Errorf("Admit(%d) = %t, %t, want true, true", gen2, ok, reset)
 	}
 }
@@ -91,7 +91,21 @@ func TestSeedGateDropsAbandonedGenerations(t *testing.T) {
 func TestSeedGateDropsUnknownFutureGeneration(t *testing.T) {
 	var g textinput.SeedGate
 	gen := g.Start("abc")
-	if _, ok := g.Admit(gen + 1); ok {
+	if _, _, ok := g.Admit(gen + 1); ok {
 		t.Errorf("Admit(%d) = true, want false", gen+1)
+	}
+}
+
+func TestSeedGateReturnsSeedOfEachGeneration(t *testing.T) {
+	var g textinput.SeedGate
+	g.Start("abc")
+	gen2 := g.Start("abcd")
+	gen3 := g.Start("abcde")
+
+	if got, _, _ := g.Admit(gen2); got != "abcd" {
+		t.Errorf("Admit(%d) = %q, want %q", gen2, got, "abcd")
+	}
+	if got, _, _ := g.Admit(gen3); got != "abcde" {
+		t.Errorf("Admit(%d) = %q, want %q", gen3, got, "abcde")
 	}
 }

@@ -119,13 +119,24 @@ type textInputState struct {
 	// "no replacement, at the caret" case.
 	ReplacementEndInBytes int
 
-	// ReplacementRelativeToCaret reports whether ReplacementStartInBytes and
-	// ReplacementEndInBytes are offsets from the receiving session's caret,
-	// which may be negative, rather than positions in its joined buffer.
-	// [noReplacement] does not apply then, an offset pair of 0 and 0 meaning
-	// the same. Used for an edit diffed against a buffer another session's
-	// commit left behind, where only the caret is a common reference.
+	// ReplacementRelativeToCaret reports whether the replaced range is given by
+	// ReplacementStartInRunes and ReplacementEndInRunes instead of
+	// ReplacementStartInBytes and ReplacementEndInBytes. Used for an edit diffed
+	// against a platform text buffer, whose text can differ from the receiving
+	// session's, so that only the caret is a common reference.
 	ReplacementRelativeToCaret bool
+
+	// ReplacementStartInRunes is the start position of the range that Text
+	// replaces, as the number of runes from the receiving session's caret. A
+	// position before the caret is negative. Meaningful only when
+	// ReplacementRelativeToCaret is true.
+	ReplacementStartInRunes int
+
+	// ReplacementEndInRunes is the end position of the range that Text replaces,
+	// as the number of runes from the receiving session's caret. A position
+	// before the caret is negative. Meaningful only when
+	// ReplacementRelativeToCaret is true.
+	ReplacementEndInRunes int
 
 	// CommitKind reports whether Text is a final commit and, if so, how it was
 	// produced.
@@ -203,6 +214,30 @@ func convertByteCountToUTF16Count(text string, c int) int {
 		}
 	}
 	return -1
+}
+
+// runeCountBetween returns the number of runes of text from startInBytes to
+// endInBytes. The number is negative when endInBytes is before startInBytes.
+func runeCountBetween(text string, startInBytes, endInBytes int) int {
+	if endInBytes < startInBytes {
+		return -utf8.RuneCountInString(text[endInBytes:startInBytes])
+	}
+	return utf8.RuneCountInString(text[startInBytes:endInBytes])
+}
+
+// advanceByRunes returns the position that is runeCount runes after
+// offsetInBytes in text, or before it when runeCount is negative. The position
+// does not go beyond the ends of text.
+func advanceByRunes(text string, offsetInBytes, runeCount int) int {
+	for ; runeCount < 0 && offsetInBytes > 0; runeCount++ {
+		_, size := utf8.DecodeLastRuneInString(text[:offsetInBytes])
+		offsetInBytes -= size
+	}
+	for ; runeCount > 0 && offsetInBytes < len(text); runeCount-- {
+		_, size := utf8.DecodeRuneInString(text[offsetInBytes:])
+		offsetInBytes += size
+	}
+	return offsetInBytes
 }
 
 // computeReplacement returns the single contiguous edit turning baseline into

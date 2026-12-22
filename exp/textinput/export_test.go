@@ -134,13 +134,13 @@ func NewDiffSender(textBeforeCaret, textAfterCaret string) *DiffSender {
 		textBeforeCaret: textBeforeCaret,
 		textAfterCaret:  textAfterCaret,
 	}
-	d.sender.reset(textBeforeCaret + textAfterCaret)
+	d.sender.reset(textBeforeCaret+textAfterCaret, len(textBeforeCaret))
 	return d
 }
 
 // TrySend hands the differ a snapshot of the platform buffer.
 func (d *DiffSender) TrySend(value string, selStartInUTF16, selEndInUTF16 int, caretAtPreeditEnd bool, kind CommitKind) {
-	d.sender.trySend(d.session, value, selStartInUTF16, selEndInUTF16, caretAtPreeditEnd, kind)
+	d.sender.trySend(value, selStartInUTF16, selEndInUTF16, caretAtPreeditEnd, kind)
 }
 
 // StartNextSession starts a session seeded with the surrounding text the
@@ -148,7 +148,7 @@ func (d *DiffSender) TrySend(value string, selStartInUTF16, selEndInUTF16 int, c
 // backend does when the application opens the next one. The states queued behind
 // that commit are taken over.
 func (d *DiffSender) StartNextSession(textBeforeCaret, textAfterCaret string) {
-	d.sender.reset(textBeforeCaret + textAfterCaret)
+	d.sender.reset(textBeforeCaret+textAfterCaret, len(textBeforeCaret))
 	ch, end := d.events.start()
 	d.ch = ch
 	d.session = &session{
@@ -239,7 +239,7 @@ func NewPlatformStateHandler(value string) *PlatformStateHandler {
 	h.sender.events = &h.events
 	ch, _ := h.events.start()
 	h.ch = ch
-	h.sender.reset(value)
+	h.sender.reset(value, len(value))
 	return h
 }
 
@@ -289,9 +289,9 @@ func (h *PlatformStateHandler) LegacyCleared() bool {
 // SeedGate re-exports the internal reseeding arbitration.
 type SeedGate = seedGate
 
-// Start re-exports seedGate.start.
+// Start re-exports seedGate.start, with the caret at the end of value.
 func (g *SeedGate) Start(value string) int {
-	return g.start(value)
+	return g.start(value, len(value))
 }
 
 // Abandon re-exports seedGate.abandon.
@@ -299,12 +299,12 @@ func (g *SeedGate) Abandon() {
 	g.abandon()
 }
 
-// Admit re-exports seedGate.admit.
-func (g *SeedGate) Admit(generation int) (resetBaseline bool, ok bool) {
-	return g.admit(generation)
-}
-
-// PendingValue returns the pending seed.
-func (g *SeedGate) PendingValue() string {
-	return g.pendingValue
+// Admit re-exports seedGate.admit. value is the value of the applied seed, and
+// applied reports whether there is one.
+func (g *SeedGate) Admit(generation int) (value string, applied, ok bool) {
+	s, ok := g.admit(generation)
+	if s == nil {
+		return "", false, ok
+	}
+	return s.value, true, ok
 }
