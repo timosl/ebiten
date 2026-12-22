@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Modified in github.com/timosl/ebiten, for Sailfish OS.
+
 // Package mobile provides functions for mobile platforms (Android, iOS, and
 // Sailfish OS).
 //

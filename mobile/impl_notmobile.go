@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Modified in github.com/timosl/ebiten, for Sailfish OS.
+
 //go:build !android && !ios && !sailfish
 
 package mobile

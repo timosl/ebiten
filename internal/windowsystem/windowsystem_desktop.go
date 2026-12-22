@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Modified in github.com/timosl/ebiten, for Sailfish OS.
+
 //go:build ((darwin && !ios) || freebsd || (linux && !android) || netbsd || windows) && !nintendosdk && !playstation5 && !sailfish
 
 // Package windowsystem reports whether the system has a window system.

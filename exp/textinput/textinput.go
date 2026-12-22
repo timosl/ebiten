@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Modified in github.com/timosl/ebiten, for Sailfish OS.
+
 // Package textinput provides a text-inputting controller.
 // This package is experimental and the API might be changed in the future.
 //

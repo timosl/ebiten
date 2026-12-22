@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Modified in github.com/timosl/ebiten, for Sailfish OS.
+
 //go:build ignore
 
 // The key name convention follows the Web standard: https://www.w3.org/TR/uievents-code/#code-value-tables

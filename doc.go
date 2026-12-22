@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Modified in github.com/timosl/ebiten, for Sailfish OS.
+
 // Package ebiten provides graphics and input API to develop a 2D game.
 //
 // You can start the game by calling the function RunGame.

@@ -1,3 +1,5 @@
+# Modified in github.com/timosl/ebiten, for Sailfish OS.
+
 name: Test
 
 on: [push, pull_request]
