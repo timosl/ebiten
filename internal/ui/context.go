@@ -47,6 +47,9 @@ type context struct {
 
 	screenTransparent bool
 
+	// skipsFrameWait reports whether a frame ends without waiting until the next one should start.
+	skipsFrameWait bool
+
 	updateCalled bool
 
 	offscreen *Image
@@ -262,6 +265,10 @@ func (c *context) readInputStateForTick(ui *UserInterface) {
 func (c *context) flushCommandsAndWait(needsSwapBuffers bool, graphicsDriver graphicsdriver.Graphics, vsyncEnabled bool, refreshRate int) error {
 	if err := atlas.FlushCommands(graphicsDriver, needsSwapBuffers); err != nil {
 		return err
+	}
+
+	if c.skipsFrameWait {
+		return nil
 	}
 
 	// Swapping buffers for an invisible screen returns without waiting for the display. Pace such a

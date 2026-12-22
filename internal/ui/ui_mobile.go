@@ -193,6 +193,9 @@ func (u *UserInterface) runMobile(game Game, options *RunOptions) (err error) {
 // initGame creates the context and the graphics driver for the game.
 func (u *UserInterface) initGame(game Game, options *RunOptions) error {
 	u.context = newContext(game, options.ScreenTransparent)
+	// The platform calls Update when it wants a frame, and waiting would block its rendering thread.
+	// TODO: Skip the wait on Android and iOS, too.
+	u.context.skipsFrameWait = isSailfish
 
 	g, lib, err := newGraphicsDriver(&graphicsDriverCreatorImpl{
 		colorSpace: options.ColorSpace,
