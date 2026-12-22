@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+//go:build android || sailfish
+
 package ui
 
 import (
@@ -19,8 +21,8 @@ import (
 	"sync"
 )
 
-// TextInputDriver is the platform side of text inputting: the hidden EditText
-// serving the IME, implemented by EbitenView.
+// TextInputDriver is the platform side of text inputting: the text buffer
+// serving the IME. On Android, it is the hidden EditText of EbitenView.
 type TextInputDriver interface {
 	// StartTextInput seeds the platform text buffer with text and the
 	// selection, in UTF-16 units, and shows the virtual keyboard. The caret
@@ -33,9 +35,9 @@ type TextInputDriver interface {
 	DismissTextInput()
 }
 
-// androidTextInput is the text-input plumbing between the platform view and
+// platformTextInput is the text-input plumbing between the platform view and
 // exp/textinput.
-type androidTextInput struct {
+type platformTextInput struct {
 	driver      TextInputDriver
 	onState     func(text string, selectionStartInUTF16, selectionEndInUTF16, composingStartInUTF16, composingEndInUTF16 int, passthroughKey bool, generation int)
 	onEndByUser func()
@@ -46,11 +48,11 @@ type androidTextInput struct {
 	mu sync.Mutex
 }
 
-var theAndroidTextInput androidTextInput
+var thePlatformTextInput platformTextInput
 
 // SetTextInputDriver sets the platform text-input driver.
 func (u *UserInterface) SetTextInputDriver(driver TextInputDriver) {
-	t := &theAndroidTextInput
+	t := &thePlatformTextInput
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.driver = driver
@@ -59,7 +61,7 @@ func (u *UserInterface) SetTextInputDriver(driver TextInputDriver) {
 // SetTextInputStateCallback sets the callback receiving the platform text
 // buffer's states reported through [UserInterface.UpdateTextInputState].
 func (u *UserInterface) SetTextInputStateCallback(onState func(text string, selectionStartInUTF16, selectionEndInUTF16, composingStartInUTF16, composingEndInUTF16 int, passthroughKey bool, generation int)) {
-	t := &theAndroidTextInput
+	t := &thePlatformTextInput
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.onState = onState
@@ -68,7 +70,7 @@ func (u *UserInterface) SetTextInputStateCallback(onState func(text string, sele
 // SetTextInputEndByUserCallback sets the callback receiving the user's
 // ending reported through [UserInterface.DispatchTextInputEndByUser].
 func (u *UserInterface) SetTextInputEndByUserCallback(onEndByUser func()) {
-	t := &theAndroidTextInput
+	t := &thePlatformTextInput
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.onEndByUser = onEndByUser
@@ -76,7 +78,7 @@ func (u *UserInterface) SetTextInputEndByUserCallback(onEndByUser func()) {
 
 // textInputDriver returns the registered driver, or nil.
 func (u *UserInterface) textInputDriver() TextInputDriver {
-	t := &theAndroidTextInput
+	t := &thePlatformTextInput
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.driver
@@ -108,7 +110,7 @@ func (u *UserInterface) DismissPlatformTextInput() {
 // progress. passthroughKey reports whether the state comes with a key press
 // the game receives too.
 func (u *UserInterface) UpdateTextInputState(text string, selectionStartInUTF16, selectionEndInUTF16, composingStartInUTF16, composingEndInUTF16 int, passthroughKey bool, generation int) {
-	t := &theAndroidTextInput
+	t := &thePlatformTextInput
 	t.mu.Lock()
 	onState := t.onState
 	t.mu.Unlock()
@@ -121,7 +123,7 @@ func (u *UserInterface) UpdateTextInputState(text string, selectionStartInUTF16,
 // DispatchTextInputEndByUser reports that the user ended text inputting,
 // e.g. by dismissing the virtual keyboard, to the callback.
 func (u *UserInterface) DispatchTextInputEndByUser() {
-	t := &theAndroidTextInput
+	t := &thePlatformTextInput
 	t.mu.Lock()
 	onEndByUser := t.onEndByUser
 	t.mu.Unlock()
@@ -134,7 +136,7 @@ func (u *UserInterface) DispatchTextInputEndByUser() {
 // UpdateVirtualKeyboardState records the virtual keyboard state: whether it is
 // shown, and the client-area region it leaves visible in native pixels.
 func (u *UserInterface) UpdateVirtualKeyboardState(shown bool, visibleRegion image.Rectangle) {
-	t := &theAndroidTextInput
+	t := &thePlatformTextInput
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.vkShown = shown
@@ -145,7 +147,7 @@ func (u *UserInterface) UpdateVirtualKeyboardState(shown bool, visibleRegion ima
 // VirtualKeyboardState returns the last recorded virtual keyboard state. ok is
 // false until a state is recorded.
 func (u *UserInterface) VirtualKeyboardState() (shown bool, visibleRegion image.Rectangle, ok bool) {
-	t := &theAndroidTextInput
+	t := &thePlatformTextInput
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.vkShown, t.vkRegion, t.vkKnown

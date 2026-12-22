@@ -245,6 +245,11 @@ jobs:
         run: |
           go build -tags=playstation5 -v ./...
 
+      - name: go build (Sailfish OS)
+        if: runner.os == 'Linux'
+        run: |
+          go build -tags=sailfish -v ./...
+
       - name: go test internal/glfw (xlibcheck)
         if: runner.os == 'Linux'
         run: |

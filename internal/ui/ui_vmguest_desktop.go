@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//go:build !android && !ios && !js && !nintendosdk && !playstation5
+//go:build !android && !ios && !js && !nintendosdk && !playstation5 && !sailfish
 
 // remoteBackend is the headless guest UI backend for virtualization. There is no window, no GPU, and
 // no internal game loop: the game is driven step by step by the host process over a connection. The

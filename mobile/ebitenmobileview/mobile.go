@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//go:build android || ios
+//go:build android || ios || sailfish
 
 // Package ebitenmobileview offers functions for OpenGL/Metal view of mobiles.
 //

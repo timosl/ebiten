@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//go:build android || ios
+//go:build android || ios || sailfish
 
 package ui
 
@@ -289,7 +289,7 @@ func (u *UserInterface) Window() Window {
 	return &nullWindow{}
 }
 
-// displayInfoValues is the display info last recorded by refreshDisplayInfo,
+// displayInfoValues is the display info last recorded by the platform,
 // served to any thread by displayInfo.
 type displayInfoValues struct {
 	width  float64

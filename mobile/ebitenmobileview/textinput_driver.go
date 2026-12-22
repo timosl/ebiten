@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+//go:build android || sailfish
+
 package ebitenmobileview
 
 import (
@@ -20,8 +22,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/internal/ui"
 )
 
-// TextInputDriver is the view side of text inputting: the hidden EditText
-// serving the IME, implemented by EbitenView.
+// TextInputDriver is the view side of text inputting: the text buffer serving
+// the IME. On Android, it is the hidden EditText of EbitenView.
 type TextInputDriver interface {
 	// StartTextInput seeds the text buffer with text and the selection, in
 	// UTF-16 units, and shows the virtual keyboard. The caret bounds, in the

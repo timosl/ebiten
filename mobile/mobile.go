@@ -12,9 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package mobile provides functions for mobile platforms (Android and iOS).
+// Package mobile provides functions for mobile platforms (Android, iOS, and
+// Sailfish OS).
 //
-// This package is used when you use `ebitenmobile bind`.
+// On Android and iOS, this package is used when you use `ebitenmobile bind`.
 //
 // For usage, see https://ebitengine.org/en/documents/mobile.html.
 package mobile

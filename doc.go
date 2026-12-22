@@ -129,4 +129,6 @@
 // `nintendosdkprofile` enables a profiler for NintendoSDK.
 //
 // `playstation5` is for PlayStation 5.
+//
+// `sailfish` is for Sailfish OS.
 package ebiten

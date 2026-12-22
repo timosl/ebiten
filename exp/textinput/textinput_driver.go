@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+//go:build android || sailfish
+
 package textinput
 
 import (
@@ -22,12 +24,12 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/internal/ui"
 )
 
-// The Android text input integration mirrors the browser backend: a hidden
-// EditText in EbitenView, seeded with the session's surrounding text, takes
-// the focus, and every state it reports is diffed against the session's
-// baseline by diffSender.
+// This text input integration mirrors the browser backend: the platform's text
+// buffer, seeded with the session's surrounding text, takes the focus, and
+// every state it reports is diffed against the session's baseline by
+// diffSender. On Android, the text buffer is a hidden EditText in EbitenView.
 //
-// The EditText is driven through [ui.TextInputDriver], whose calls the view
+// The text buffer is driven through [ui.TextInputDriver], whose calls the view
 // posts to the UI thread. States reported for a superseded seeding are told
 // apart by the generation number they carry.
 
@@ -78,7 +80,7 @@ func (t *textInputImpl) Start(bounds image.Rectangle, textBeforeCaret, textAfter
 	ch, end := t.events.start()
 
 	if !ui.Get().StartPlatformTextInput(value, caret, caret, bounds, generation) {
-		// No driver is registered: the view predates text input support.
+		// No driver is registered: the view does not support text inputting.
 		// Nothing applies the seed, so drop it.
 		t.markIMEDiscardNeeded()
 		end()

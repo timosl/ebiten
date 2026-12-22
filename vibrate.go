@@ -33,7 +33,7 @@ type VibrateOptions struct {
 
 // Vibrate vibrates the device with the specified options.
 //
-// Vibrate works on mobiles and browsers.
+// Vibrate works on Android, iOS, and browsers.
 //
 // On browsers, Magnitude in the options is ignored.
 //

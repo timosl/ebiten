@@ -15,14 +15,14 @@
 // Package textinput provides a text-inputting controller.
 // This package is experimental and the API might be changed in the future.
 //
-// This package is supported on Windows, macOS, Linux, iOS, Android, other
-// UNIX-like systems with X11, and Web browsers so far.
+// This package is supported on Windows, macOS, Linux, iOS, Android,
+// Sailfish OS, other UNIX-like systems with X11, and Web browsers so far.
 // It also works in a virtualization guest regardless of the operating system,
 // with the host serving text inputting (see exp/vmhost).
 //
 // # Virtual keyboards
 //
-// On iOS and Android, a virtual keyboard appears during text inputting.
+// On mobiles, a virtual keyboard appears during text inputting.
 // While the keyboard would cover the caret reported by
 // [SessionOptions.CaretBounds], the rendering is shifted so that the caret
 // stays visible, and the shift is undone when the keyboard disappears.

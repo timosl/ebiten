@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//go:build linux && !android && !nintendosdk && !playstation5
+//go:build linux && !android && !nintendosdk && !playstation5 && !sailfish
 
 package ui
 
